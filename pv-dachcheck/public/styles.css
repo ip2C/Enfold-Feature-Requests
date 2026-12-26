@@ -158,3 +158,17 @@ gmp-place-autocomplete { width: 100%; }
 .btn-ghost { background: transparent; color: var(--blue); padding-left: 0; }
 .btn-link { background: none; color: var(--muted); text-decoration: underline; }
 .btn-small { padding: 8px 12px; font-size: .9rem; }
+
+/* ---------- Vereinfachter Ablauf (4 Schritte) ---------- */
+.brand { display: flex; flex-direction: column; line-height: 1.2; }
+#step-count { font-weight: 600; color: var(--orange); font-size: .75rem; }
+.direction-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.direction-grid .choice { padding: 12px 0; font-weight: 700; }
+.roof-grid .choice { padding: 8px; font-size: .9rem; }
+.roof-grid .choice svg { width: 36px; height: 33px; }
+.more { margin: 4px 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.more summary { cursor: pointer; color: var(--blue); font-weight: 600; }
+.more[open] summary { margin-bottom: 12px; }
+.install { margin-top: 8px; }
+.install .btn { width: 100%; font-weight: 700; }
+.install p { margin: 8px 4px 0; }

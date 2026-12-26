@@ -4,27 +4,22 @@ Mobile Web-App (sieht aus wie eine App, ist aber eine normale Unterseite), mit d
 in ca. 2 Minuten sehen, was ihr Dach für Photovoltaik hergibt – und dabei ihre Kontaktdaten als Lead hinterlassen.
 
 ```
-Website / SEO / Werbung
+Website (Button „Dach kostenlos prüfen“) / SEO / Werbung
         │
         ▼
- ┌─────────────── Solar-Dachcheck (diese App) ───────────────┐
- │ 1. Kontakt       Name, Telefon, E-Mail, Adresse            │
- │                  → Lead wird SOFORT gespeichert            │
- │                  → erste E-Mail an Interessent + Vertrieb  │
- │ 2. Ausrichtung   Google-Satellitenbild / Solar API +       │
- │                  Kompass (N, NO, O … der fotografierten    │
- │                  Dachseite)                                │
- │ 3. Foto seitlich Kamera mit Drahtgitter (Giebel-Dreieck)   │
- │                  → KI schätzt die Dachneigung              │
- │ 4. Foto frontal  Kamera mit Drahtgitter (Traufe/First)     │
- │                  → KI zählt die Ziegel                     │
- │ 5. Dach prüfen   Werte korrigierbar, Live-Modulbelegung    │
- │                  (Solyco 113,5 × 180 cm, K2, 2 cm Klemmen) │
- │ 6. Verbrauch     Personen/kWh, Speicher, Wallbox, WP       │
- │ 7. Ergebnis      Belegungsplan, kWp, Ertrag, Ersparnis,    │
- │                  K2-Stückliste → E-Mail                    │
- │    oder          „Bitte vor Ort beraten“ (Lead bleibt)     │
- └────────────────────────────────────────────────────────────┘
+ ┌──────────── Solar-Dachcheck (Browser-App, installierbar) ──────────┐
+ │ Start      „Als App auf den Startbildschirm“ (Android: Installieren, │
+ │            iPhone: Anleitung „Teilen → Zum Home-Bildschirm“)         │
+ │ Schritt 1  Name, Telefon, E-Mail, Adresse                            │
+ │            → Lead SOFORT gespeichert, erste E-Mail an Kunde + Vertrieb│
+ │ Schritt 2  Foto seitlich – Kamera mit Giebel-Raster → Dachneigung     │
+ │ Schritt 3  Foto frontal – Kamera mit Traufe/First-Raster → Ziegel     │
+ │ Schritt 4  „Stimmt das so?“ – Live-Modulbelegung, Ziegel ±,           │
+ │            Himmelsrichtung (von Google vorbelegt), Neigung, Dachform  │
+ │            (weitere Angaben optional eingeklappt)                     │
+ │ Ergebnis   Belegungsplan, kWp, Ertrag, Ersparnis, K2-Material → E-Mail│
+ │ oder       „Das klappt nicht – bitte vor Ort beraten“ (Lead bleibt)   │
+ └──────────────────────────────────────────────────────────────────────┘
         │
         ├─► Vertriebs-Dashboard /admin.html (Pipeline, Fotos, Stückliste)
         └─► optional Webhook → CRM / n8n / Zapier

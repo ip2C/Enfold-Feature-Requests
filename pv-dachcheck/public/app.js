@@ -50,15 +50,14 @@ const state = {
 
 const STEPS = [
   { id: 'start', nextLabel: 'Jetzt kostenlos planen' },
-  { id: 'contact', nextLabel: 'Weiter', canNext: contactComplete, next: submitContact, enter: enterContact },
-  { id: 'orientation', enter: enterOrientation },
-  { id: 'photo-side', enter: () => startCamera('side'), leave: stopCamera, skippable: true },
-  { id: 'photo-front', enter: () => startCamera('front'), leave: stopCamera, skippable: true },
-  { id: 'roof', enter: enterRoof, canNext: () => roofComplete() },
-  { id: 'usage', nextLabel: 'Planung abschließen', next: submitPlanning },
+  { id: 'contact', counted: true, canNext: contactComplete, next: submitContact, enter: enterContact },
+  { id: 'photo-side', counted: true, enter: () => startCamera('side'), leave: stopCamera, skippable: true },
+  { id: 'photo-front', counted: true, enter: () => startCamera('front'), leave: stopCamera, skippable: true },
+  { id: 'roof', counted: true, enter: enterRoof, canNext: () => roofComplete(), nextLabel: 'Meine Planung anzeigen', next: submitPlanning },
   { id: 'result', enter: renderFullResult, hideActions: true },
   { id: 'visit', hideActions: true },
 ];
+const COUNTED = STEPS.filter((s) => s.counted);
 
 let current = 0;
 
@@ -69,6 +68,9 @@ function goTo(index, { push = true } = {}) {
   document.querySelectorAll('.step').forEach((el) => el.classList.toggle('active', el.dataset.step === step.id));
   const lastPlanStep = STEPS.findIndex((s) => s.id === 'result');
   $('#progress').style.width = `${Math.min(1, current / lastPlanStep) * 100}%`;
+  const counted = COUNTED.indexOf(step);
+  $('#step-count').hidden = counted < 0;
+  $('#step-count').textContent = `Schritt ${counted + 1} von ${COUNTED.length}`;
   $('#back').hidden = current === 0 || step.hideActions;
   $('.actionbar').hidden = Boolean(step.hideActions);
   $('#next').textContent = step.nextLabel ?? 'Weiter';
@@ -226,68 +228,31 @@ async function loadSolarData(lat, lng) {
     const main = [...data.segments].sort((a, b) => b.areaM2 - a.areaM2)[0];
     if (!state.touched.azimuth) state.azimuthDeg = (Math.round(main.azimuthDeg / 45) * 45) % 360;
     if (!state.touched.tilt && !state.ai.side) state.tiltDeg = Math.round(Math.max(5, Math.min(60, main.tiltDeg)));
-    if (STEPS[current].id === 'orientation') enterOrientation();
+    if (STEPS[current].id === 'roof') enterRoof();
   } catch {
     /* Solar-Daten sind optional */
   }
 }
 
-// ---------------------------------------------------------------------------
-// Schritt 2: Ausrichtung (Google-Satellitenbild + Kompass)
-// ---------------------------------------------------------------------------
-
-let map;
-
-async function enterOrientation() {
-  const notice = $('#solar-found');
-  if (state.solar) {
-    notice.innerHTML = `<b>Google hat Ihr Dach erkannt.</b> Die größte Dachfläche zeigt nach <b>${esc(directionName(state.azimuthDeg))}</b> – bitte prüfen.`;
-    notice.hidden = false;
-  }
-  renderCompass();
-  if (!mapsReady || state.address?.lat === undefined) return;
-  try {
-    await mapsReady;
-    const center = { lat: state.address.lat, lng: state.address.lng };
-    $('#map').hidden = false;
-    if (!map) {
-      map = new google.maps.Map($('#map'), {
-        center,
-        zoom: 20,
-        mapTypeId: 'satellite',
-        tilt: 0, // senkrechte Draufsicht, Norden ist oben
-        disableDefaultUI: true,
-        zoomControl: true,
-        gestureHandling: 'greedy',
-        clickableIcons: false,
-      });
-    } else {
-      map.setCenter(center);
-    }
-  } catch {
-    $('#map').hidden = true;
-  }
-}
-
+// Ausrichtung: 8 Himmelsrichtungen als Tasten (im Dach-Schritt), vorbelegt aus Google Solar
 const DIRECTIONS = [
   ['N', 0], ['NO', 45], ['O', 90], ['SO', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315],
 ];
 
-function renderCompass() {
-  $('#compass').innerHTML = DIRECTIONS.map(([label, az]) => {
-    const rad = (az * Math.PI) / 180;
-    const x = 50 + 38 * Math.sin(rad);
-    const y = 50 - 38 * Math.cos(rad);
-    return `<button type="button" class="choice" data-az="${az}" style="left:${x}%;top:${y}%" aria-pressed="${az === state.azimuthDeg}" aria-label="${directionName(az)}">${label}</button>`;
-  }).join('');
+function renderDirections() {
+  $('#directions').innerHTML = DIRECTIONS.map(
+    ([label, az]) => `<button type="button" class="choice" data-az="${az}" aria-pressed="${az === state.azimuthDeg}" aria-label="${directionName(az)}">${label}</button>`,
+  ).join('');
+  $('#az-google').hidden = !(state.solar && !state.touched.azimuth);
 }
 
-$('#compass').addEventListener('click', (e) => {
+$('#directions').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-az]');
   if (!btn) return;
   state.azimuthDeg = Number(btn.dataset.az);
   state.touched.azimuth = true;
-  renderCompass();
+  renderDirections();
+  refreshPreview();
 });
 
 function directionName(az) {
@@ -295,40 +260,8 @@ function directionName(az) {
   return names[Math.round((((az % 360) + 360) % 360) / 45) % 8];
 }
 
-// Handy-Kompass: iOS liefert webkitCompassHeading, Android das Ereignis "deviceorientationabsolute".
-let compassHandler = null;
-$('#use-compass').addEventListener('click', async () => {
-  if (compassHandler) return stopCompass();
-  try {
-    if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
-      if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') return;
-    }
-  } catch {
-    return;
-  }
-  compassHandler = (e) => {
-    const heading = e.webkitCompassHeading ?? (e.absolute && e.alpha != null ? 360 - e.alpha : null);
-    if (heading == null) return;
-    state.azimuthDeg = (Math.round(heading / 45) * 45) % 360;
-    state.touched.azimuth = true;
-    renderCompass();
-  };
-  window.addEventListener('deviceorientationabsolute', compassHandler);
-  window.addEventListener('deviceorientation', compassHandler);
-  $('#compass-help').hidden = false;
-  $('#use-compass').textContent = '✓ Richtung übernehmen';
-});
-
-function stopCompass() {
-  window.removeEventListener('deviceorientationabsolute', compassHandler);
-  window.removeEventListener('deviceorientation', compassHandler);
-  compassHandler = null;
-  $('#compass-help').hidden = true;
-  $('#use-compass').textContent = '🧭 Mit Handy-Kompass bestimmen';
-}
-
 // ---------------------------------------------------------------------------
-// Schritte 3 + 4: Kamera mit Drahtgitter
+// Schritte 2 + 3: Kamera mit Drahtgitter
 // ---------------------------------------------------------------------------
 
 // Hilfslinien im Kamerabild (Koordinaten 300 × 400, Hochformat)
@@ -512,7 +445,7 @@ function applyAi(kind, ai) {
 }
 
 // ---------------------------------------------------------------------------
-// Schritt 5: Dach prüfen + Live-Modulbelegung
+// Schritt 4: Dach prüfen + Live-Modulbelegung + Planung abschicken
 // ---------------------------------------------------------------------------
 
 const ROOF_ICONS = {
@@ -549,6 +482,7 @@ function enterRoof() {
   $('#tile-w-value').textContent = `${fmt(state.tileWidthCm, 1)} cm`;
   $('#tile-l-value').textContent = `${fmt(state.tileLengthCm, 1)} cm`;
   $('#obstructions').value = String(state.obstructionLevel);
+  renderDirections();
   refreshPreview();
 }
 
@@ -686,7 +620,7 @@ function layoutSvg(face) {
 }
 
 // ---------------------------------------------------------------------------
-// Schritt 6: Verbrauch + Planung abschicken
+// Weitere Angaben (Verbrauch, Zusatzprodukte) + Planung abschicken
 // ---------------------------------------------------------------------------
 
 $('#persons').innerHTML = [1, 2, 3, 4, 5]
@@ -698,13 +632,11 @@ $('#persons').addEventListener('click', (e) => {
   state.persons = Number(btn.dataset.persons);
   document.querySelectorAll('[data-persons]').forEach((b) => b.setAttribute('aria-pressed', b === btn));
 });
-$('#consumption-input').addEventListener('input', (e) => (state.annualConsumptionKwh = Number(e.target.value) || 0));
 $('#opt-storage').addEventListener('change', (e) => (state.storage = e.target.checked));
 $('#opt-wallbox').addEventListener('change', (e) => (state.wallbox = e.target.checked));
 $('#opt-heatpump').addEventListener('change', (e) => (state.heatPump = e.target.checked));
 
 async function submitPlanning() {
-  stopCompass();
   const photos = Object.fromEntries(Object.entries(state.photos).map(([k, v]) => [k, v.split(',')[1]]));
   const res = await postJson(
     `/api/leads/${encodeURIComponent(state.lead.id)}/planning`,
@@ -722,7 +654,7 @@ async function submitPlanning() {
 }
 
 // ---------------------------------------------------------------------------
-// Schritt 7: Ergebnis
+// Ergebnis
 // ---------------------------------------------------------------------------
 
 function renderFullResult() {
@@ -763,6 +695,40 @@ function track(event, data = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// „Zum Startbildschirm hinzufügen“ (PWA)
+// Android/Chrome: echter Installieren-Dialog. iPhone: Apple erlaubt das nur über „Teilen“ → Anleitung.
+// ---------------------------------------------------------------------------
+
+function setupInstall() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (standalone) return; // läuft schon als App
+  const box = $('#install-box');
+  let deferredPrompt = null;
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    box.hidden = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    box.hidden = true;
+    track('pv_app_installed');
+  });
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent)) box.hidden = false;
+
+  $('#install-btn').addEventListener('click', async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      box.hidden = true;
+    } else {
+      $('#install-ios').hidden = false;
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Start
 // ---------------------------------------------------------------------------
 
@@ -779,6 +745,7 @@ async function init() {
     mapsReady.catch((err) => console.error(err)); // Fehler wird in enterContact() behandelt
   }
 
+  setupInstall();
   $('#next').addEventListener('click', onNext);
   $('#skip').addEventListener('click', () => goTo(current + 1));
   $('#back').addEventListener('click', () => history.back());

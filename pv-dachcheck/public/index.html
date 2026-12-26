@@ -10,13 +10,16 @@
   <meta name="pv-api-base" content="">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Solar-Check">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div class="app">
   <header class="topbar">
     <button class="icon-btn" id="back" type="button" aria-label="Zurück" hidden>&#8592;</button>
-    <div class="brand" id="brand">Solar-Dachcheck</div>
+    <div class="brand"><span id="brand">Solar-Dachcheck</span><small id="step-count" hidden></small></div>
     <div class="progress" aria-hidden="true"><div class="progress-bar" id="progress"></div></div>
   </header>
 
@@ -28,10 +31,14 @@
         <h1>Ihre Solaranlage –<br><span class="hl">in 3 Minuten geplant</span></h1>
         <p class="lead">Zwei Fotos von Ihrem Haus genügen. Wir zeigen Ihnen, wie viele Module auf Ihr Dach passen, was sie erzeugen und was Sie sparen.</p>
         <ol class="checklist">
-          <li><b>Kontakt &amp; Adresse</b> – damit wir Ihr Dach auf der Karte finden</li>
+          <li><b>Kontakt &amp; Adresse</b> – damit wir Ihr Dach finden</li>
           <li><b>2 Fotos</b> – eins seitlich, eins von vorn. Ein Raster hilft Ihnen dabei.</li>
-          <li><b>Ihre Planung</b> – mit Modulbelegung, sofort und per E-Mail</li>
+          <li><b>Kurz prüfen</b> – und Ihre Planung mit Modulbelegung sehen</li>
         </ol>
+        <div class="install" id="install-box" hidden>
+          <button type="button" class="btn" id="install-btn">&#128242; Als App auf den Startbildschirm</button>
+          <p class="small" id="install-ios" hidden>iPhone/iPad: Unten auf <b>Teilen</b> (Quadrat mit Pfeil) tippen, dann <b>„Zum Home-Bildschirm“</b>.</p>
+        </div>
       </div>
     </section>
 
@@ -57,17 +64,6 @@
       </form>
     </section>
 
-    <!-- 2: Ausrichtung -->
-    <section class="step" data-step="orientation">
-      <h2>Welche Dachseite fotografieren Sie?</h2>
-      <div class="notice notice-success" id="solar-found" hidden></div>
-      <div class="map" id="map" hidden></div>
-      <p class="hint">Wählen Sie die Himmelsrichtung, in die die Dachfläche zeigt, die Sie gleich <b>von vorn</b> fotografieren – meist die Straßenseite.</p>
-      <div class="compass" id="compass"></div>
-      <button type="button" class="btn btn-ghost btn-small" id="use-compass">&#129517; Mit Handy-Kompass bestimmen</button>
-      <small id="compass-help" hidden>Stellen Sie sich mit dem Rücken an die Hauswand unter dieser Dachseite und halten Sie das Handy flach vor sich.</small>
-    </section>
-
     <!-- 3: Foto seitlich (Dachneigung) -->
     <section class="step" data-step="photo-side">
       <h2>Foto 1: Haus schräg von der Seite</h2>
@@ -82,60 +78,59 @@
       <div class="camera" data-kind="front"></div>
     </section>
 
-    <!-- 5: Dach prüfen + Modulbelegung -->
+    <!-- 4: Dach prüfen + Modulbelegung -->
     <section class="step" data-step="roof">
-      <h2>Ihre Dachfläche</h2>
+      <h2>Stimmt das so?</h2>
       <div class="ai-status" id="ai-status" hidden></div>
       <div class="layout-preview card" id="layout-preview"></div>
+
+      <div class="field">
+        <span class="label">Ziegel gezählt <em class="badge" id="tiles-ai" hidden>aus Foto</em></span>
+        <div class="tile-grid">
+          <label>nebeneinander<span class="stepper"><button type="button" data-step-for="tiles-h" data-delta="-1" aria-label="weniger">−</button><input type="number" id="tiles-h" inputmode="numeric" min="0" max="200" value="0"><button type="button" data-step-for="tiles-h" data-delta="1" aria-label="mehr">+</button></span></label>
+          <label>Reihen nach oben<span class="stepper"><button type="button" data-step-for="tiles-v" data-delta="-1" aria-label="weniger">−</button><input type="number" id="tiles-v" inputmode="numeric" min="0" max="80" value="0"><button type="button" data-step-for="tiles-v" data-delta="1" aria-label="mehr">+</button></span></label>
+        </div>
+        <small id="roof-size"></small>
+      </div>
+
       <fieldset class="field">
-        <legend>Dachform</legend>
-        <div class="choice-grid" id="roof-types"></div>
+        <legend>Diese Dachseite zeigt nach <em class="badge" id="az-google" hidden>von Google</em></legend>
+        <div class="direction-grid" id="directions"></div>
+        <small>Tipp: Meist ist es die Straßenseite.</small>
       </fieldset>
+
       <label class="field">
         <span>Dachneigung: <strong id="tilt-value">35°</strong> <em class="badge" id="tilt-ai" hidden>aus Foto</em></span>
         <input type="range" id="tilt-input" min="5" max="60" step="1" value="35">
       </label>
-      <div class="field">
-        <span class="label">Ziegel gezählt <em class="badge" id="tiles-ai" hidden>aus Foto</em></span>
-        <div class="tile-grid">
-          <label>nebeneinander (Breite)<span class="stepper"><button type="button" data-step-for="tiles-h" data-delta="-1">−</button><input type="number" id="tiles-h" inputmode="numeric" min="0" max="200" value="0"><button type="button" data-step-for="tiles-h" data-delta="1">+</button></span></label>
-          <label>Reihen (Traufe → First)<span class="stepper"><button type="button" data-step-for="tiles-v" data-delta="-1">−</button><input type="number" id="tiles-v" inputmode="numeric" min="0" max="80" value="0"><button type="button" data-step-for="tiles-v" data-delta="1">+</button></span></label>
-        </div>
-        <details class="small-details">
-          <summary>Ziegelmaße anpassen</summary>
-          <label>Deckbreite je Ziegel: <strong id="tile-w-value">23 cm</strong><input type="range" id="tile-w" min="18" max="30" step="0.5" value="23"></label>
-          <label>Decklänge je Ziegel: <strong id="tile-l-value">32 cm</strong><input type="range" id="tile-l" min="29" max="34" step="0.5" value="32"></label>
-        </details>
-        <small id="roof-size"></small>
-      </div>
-      <label class="field"><span>Hindernisse auf dieser Dachfläche</span>
-        <select id="obstructions">
-          <option value="0">Keine – freie Fläche</option>
-          <option value="1">Dachfenster / Antenne</option>
-          <option value="2">Gaube(n)</option>
-          <option value="3">Viele Hindernisse / Verschattung</option>
-        </select>
-      </label>
-      <button type="button" class="btn btn-link" id="need-visit">Ich kann das nicht ermitteln – bitte beraten Sie mich vor Ort</button>
-    </section>
 
-    <!-- 6: Verbrauch -->
-    <section class="step" data-step="usage">
-      <h2>Fast geschafft: Ihr Stromverbrauch</h2>
       <fieldset class="field">
-        <legend>Personen im Haushalt</legend>
-        <div class="choice-row" id="persons"></div>
+        <legend>Dachform</legend>
+        <div class="choice-grid roof-grid" id="roof-types"></div>
       </fieldset>
-      <label class="field">
-        <span>Oder Jahresverbrauch laut Stromrechnung (optional)</span>
-        <input type="number" id="consumption-input" inputmode="numeric" min="0" max="100000" placeholder="kWh pro Jahr">
-      </label>
-      <fieldset class="field">
-        <legend>Was interessiert Sie außerdem?</legend>
-        <label class="check"><input type="checkbox" id="opt-storage"> Stromspeicher</label>
+
+      <details class="more">
+        <summary>Weitere Angaben (optional)</summary>
+        <label class="field"><span>Hindernisse auf dieser Dachfläche</span>
+          <select id="obstructions">
+            <option value="0">Keine – freie Fläche</option>
+            <option value="1">Dachfenster / Antenne</option>
+            <option value="2">Gaube(n)</option>
+            <option value="3">Viele Hindernisse / Verschattung</option>
+          </select>
+        </label>
+        <label class="field">Deckbreite je Ziegel: <strong id="tile-w-value">23 cm</strong><input type="range" id="tile-w" min="18" max="30" step="0.5" value="23"></label>
+        <label class="field">Decklänge je Ziegel: <strong id="tile-l-value">32 cm</strong><input type="range" id="tile-l" min="29" max="34" step="0.5" value="32"></label>
+        <fieldset class="field">
+          <legend>Personen im Haushalt</legend>
+          <div class="choice-row" id="persons"></div>
+        </fieldset>
+        <label class="check"><input type="checkbox" id="opt-storage"> Stromspeicher gewünscht</label>
         <label class="check"><input type="checkbox" id="opt-wallbox"> Wallbox fürs E-Auto</label>
         <label class="check"><input type="checkbox" id="opt-heatpump"> Wärmepumpe</label>
-      </fieldset>
+      </details>
+
+      <button type="button" class="btn btn-link" id="need-visit">Das klappt nicht – bitte beraten Sie mich vor Ort</button>
     </section>
 
     <!-- 7: Ergebnis -->
