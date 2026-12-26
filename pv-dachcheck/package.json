@@ -17,6 +17,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.131.0",
     "express": "^5.2.1",
-    "nodemailer": "^10.0.15"
+    "nodemailer": "^10.0.15",
+    "pdfkit": "^0.21.0"
   }
 }

@@ -153,6 +153,8 @@ pv-dachcheck/
 
 ## Nächste Ausbaustufen
 
+* **Angebots-PDF (geparkt):** `server/offer.js` + `config/prices.example.json` sind vorbereitet, aber noch nicht in die App eingebunden (Dachseite: Material nach Stück, Arbeitszeit nach tatsächlichen Stunden; Elektrik & Netzanmeldung durch IBS Solar als Pauschale nach kWp).
+
 * Solar API `dataLayers` (Sonneneinstrahlung als Heatmap auf dem Dach) anzeigen
 * PDF-Angebot automatisch an die E-Mail anhängen
 * Lead-Speicher durch CRM (HubSpot, Pipedrive …) oder Datenbank ersetzen

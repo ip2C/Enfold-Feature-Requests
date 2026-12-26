@@ -1,0 +1,89 @@
+{
+  "_hinweis": "Kopieren nach config/prices.json und eigene Netto-Preise eintragen. Solange approved=false, steht auf jedem PDF 'ENTWURF' und Kunden bekommen kein PDF.",
+  "approved": false,
+  "validDays": 30,
+  "vat": {
+    "rate": 0.19,
+    "zeroRateUpToKwp": 30,
+    "zeroRateNote": "Nullsteuersatz nach § 12 Abs. 3 UStG (PV-Anlage auf bzw. an einem Wohngebäude bis 30 kWp)"
+  },
+  "roof": {
+    "module": {
+      "text": "Solyco Glas-Glas-Modul, 113,5 × 180 cm",
+      "price": 115
+    },
+    "railPerM": {
+      "text": "K2 Montageschiene (Alu)",
+      "price": 9.5
+    },
+    "roofHook": {
+      "text": "K2 Dachhaken für Ziegeldach",
+      "price": 9
+    },
+    "midClamp": {
+      "text": "K2 Mittelklemme",
+      "price": 2.8
+    },
+    "endClamp": {
+      "text": "K2 Endklemme",
+      "price": 2.8
+    },
+    "smallPartsPerModule": {
+      "text": "Kleinteile (Schienenverbinder, Schrauben, Kabelmanagement)",
+      "price": 4
+    },
+    "scaffoldingFlat": {
+      "text": "Gerüst / Absturzsicherung (pauschal)",
+      "price": 950
+    }
+  },
+  "labor": {
+    "_hinweis": "Arbeitszeit wird nach tatsächlichen Stunden abgerechnet. Die Stunden im Angebot sind eine Schätzung: Planung + Grundaufwand + Stunden je Modul (alle Personen zusammen).",
+    "hourlyRate": 65,
+    "planning": {
+      "text": "Planung, Belegungsplan und Aufmaß vor Ort",
+      "hours": 3
+    },
+    "mounting": {
+      "text": "Montage Dachseite (Unterkonstruktion K2, Module, DC-Leitungen bis Übergabepunkt)",
+      "setupHours": 4,
+      "hoursPerModule": 0.6
+    },
+    "note": "Arbeitszeit wird nach tatsächlichem Aufwand abgerechnet. Die angegebenen Stunden sind eine Schätzung auf Basis der Vorplanung."
+  },
+  "partner": {
+    "text": "Elektroinstallation, Wechselrichter, Netzanschluss und Anmeldung beim Netzbetreiber",
+    "services": [
+      "Wechselrichter inkl. Montage und Verkabelung (DC/AC)",
+      "Anpassung Zählerschrank nach Vorgaben des Netzbetreibers (soweit erforderlich)",
+      "Anmeldung beim Netzbetreiber und im Marktstammdatenregister",
+      "Inbetriebnahme und Einweisung"
+    ],
+    "tiers": [
+      {
+        "upToKwp": 5,
+        "price": 3900
+      },
+      {
+        "upToKwp": 10,
+        "price": 4900
+      },
+      {
+        "upToKwp": 15,
+        "price": 5900
+      },
+      {
+        "upToKwp": 20,
+        "price": 6900
+      },
+      {
+        "upToKwp": 30,
+        "price": 8400
+      }
+    ],
+    "storagePerKwh": {
+      "text": "Batteriespeicher inkl. Installation",
+      "price": 550
+    }
+  }
+}
