@@ -2,3 +2,4 @@ node_modules/
 .env
 data/*.json
 config/prices.json
+demo/dist/

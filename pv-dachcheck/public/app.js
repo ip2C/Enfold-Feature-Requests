@@ -315,12 +315,21 @@ function mountCamera(kind) {
   return ui;
 }
 
-async function startCamera(kind) {
+// <html data-camera-on-click>: Kamera erst nach Tippen starten (z. B. wenn der Browser die
+// Freigabe nur nach einer Nutzeraktion erlaubt). Sonst startet sie beim Öffnen des Schritts.
+const CAMERA_ON_CLICK = document.documentElement.hasAttribute('data-camera-on-click');
+
+async function startCamera(kind, { clicked = false } = {}) {
   const ui = mountCamera(kind);
   if (state.photos[kind]) return showPhoto(kind);
   stopCamera();
   showLive(kind);
   if (!navigator.mediaDevices?.getUserMedia) return cameraUnavailable(kind);
+  if (CAMERA_ON_CLICK && !clicked) {
+    ui.placeholder.innerHTML = '<button type="button" class="btn btn-camera-start">&#128247; Kamera starten</button>';
+    $('.btn-camera-start', ui.placeholder).addEventListener('click', () => startCamera(kind, { clicked: true }));
+    return;
+  }
   try {
     activeStream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } },

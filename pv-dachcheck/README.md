@@ -35,6 +35,8 @@ npm run dev               # http://localhost:3000
 npm test                  # Tests für Rechenkern, Scoring und API
 ```
 
+**Demo ohne Server:** `npm run build:demo` erzeugt in `demo/dist/` eine eigenständige Version (Berechnung echt, Lead/E-Mail/KI simuliert) – zum Zeigen auf dem Handy.
+
 **Online stellen unter einer Subdomain:** Schritt-für-Schritt in [DEPLOY.md](DEPLOY.md).
 
 **Demo-Modus:** Ohne Schlüssel läuft die App trotzdem – Adresse als Textfeld, Ziegel werden
