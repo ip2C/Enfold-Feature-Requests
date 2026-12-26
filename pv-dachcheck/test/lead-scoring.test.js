@@ -2,21 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreLead } from '../server/lead-scoring.js';
 
-const bigSouthRoof = { kwp: 12, orientationFactor: 0.97 };
-const smallNorthRoof = { kwp: 2.5, orientationFactor: 0.72 };
+const contact = { name: 'Erika Muster', phone: '0170 1234567', email: 'erika@example.com' };
 
-test('Eigentümer mit großem Süddach, der sofort starten will = A-Lead', () => {
-  const s = scoreLead({
-    result: bigSouthRoof,
-    contact: { ownership: 'eigentuemer', timeline: 'sofort', phone: '0170 1234567', callbackWanted: true },
-    extras: { storage: true, wallbox: true },
-  });
+test('Fertige Planung mit großem Süddach und Fotos = A-Lead', () => {
+  const s = scoreLead({ result: { kwp: 12, modules: 27, orientationFactor: 0.97, method: 'ziegel' }, contact, extras: { storage: true }, photoCount: 2 });
   assert.equal(s.grade, 'A');
   assert.ok(s.score <= 100);
 });
 
-test('Mieter mit kleinem Dach, der sich nur informiert = C-Lead', () => {
-  const s = scoreLead({ result: smallNorthRoof, contact: { ownership: 'mieter', timeline: 'informieren' } });
+test('Nur Kontakt ohne Planung = C-Lead mit Hinweis auf Rückruf', () => {
+  const s = scoreLead({ result: null, contact });
   assert.equal(s.grade, 'C');
-  assert.ok(s.reasons.some((r) => r.includes('Mieter')));
+  assert.ok(s.reasons.some((r) => r.includes('noch offen')));
 });

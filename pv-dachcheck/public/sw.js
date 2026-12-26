@@ -2,7 +2,7 @@
 // und lädt die Oberfläche auch bei schlechtem Netz. API-Aufrufe werden nie zwischengespeichert.
 // Strategie „network first“: immer die neueste Version laden, nur offline auf den Cache zurückfallen.
 
-const CACHE = 'pv-dachcheck-v1';
+const CACHE = 'pv-dachcheck-v2';
 const SHELL = ['./', 'index.html', 'app.js', 'styles.css', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

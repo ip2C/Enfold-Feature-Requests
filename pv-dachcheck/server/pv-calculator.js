@@ -5,6 +5,8 @@
 //   Azimut in Grad wie auf dem Kompass: 0 = Nord, 90 = Ost, 180 = Süd, 270 = West.
 //   Neigung in Grad: 0 = flach, 90 = senkrecht (Fassade).
 
+import { faceSizeFromTiles, k2BillOfMaterials, layoutFace, removeModules } from './roof-layout.js';
+
 // Ertragsfaktor relativ zum Optimum (Süd, ~30–35°) für Deutschland.
 // Zeilen: Neigung, Spalten: Abweichung von Süd (0 = Süd, 90 = Ost/West, 180 = Nord).
 // Werte angelehnt an gängige Einstrahlungstabellen (PVGIS, DGS) und bewusst gerundet.
@@ -49,6 +51,8 @@ const round = (v, digits = 0) => {
   return Math.round(v * f) / f;
 };
 
+const deNum = (v) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 }).format(v);
+
 export function normalizeAzimuth(deg) {
   return ((deg % 360) + 360) % 360;
 }
@@ -81,11 +85,30 @@ export function compassLabel(azimuthDeg) {
 
 /**
  * Erzeugt die einzelnen Dachflächen.
- * Variante A: Google Solar API liefert echte Segmente (Fläche bereits schräg gemessen).
- * Variante B: Kunde zeichnet den Grundriss auf der Karte (Draufsicht!) – die echte
- *             Dachfläche ist größer: Fläche_schräg = Fläche_Draufsicht / cos(Neigung).
+ * Variante A (genaueste): Ziegel gezählt (Frontalfoto) → echte Maße der fotografierten Dachfläche.
+ *             Beim Sattel-/Walmdach wird die Rückseite gleich groß angenommen.
+ * Variante B: Google Solar API liefert echte Segmente (Fläche bereits schräg gemessen).
+ * Variante C: Grundfläche (Draufsicht!) – die echte Dachfläche ist größer:
+ *             Fläche_schräg = Fläche_Draufsicht / cos(Neigung).
  */
 export function buildRoofFaces(input) {
+  const roofTypeA = ROOF_TYPES[input.roofType] ? input.roofType : 'satteldach';
+  if (input.tilesHorizontal > 0 && input.tilesVertical > 0 && roofTypeA !== 'flachdach') {
+    const { widthM, slopeLengthM } = faceSizeFromTiles(input);
+    const tiltDeg = clamp(input.tiltDeg ?? 35, 5, 70);
+    const offsets = roofTypeA === 'pultdach' ? [0] : [0, 180];
+    return offsets.map((offset) => ({
+      widthM,
+      slopeLengthM,
+      areaM2: widthM * slopeLengthM,
+      tiltDeg,
+      azimuthDeg: normalizeAzimuth((input.azimuthDeg ?? 180) + offset),
+      hip: roofTypeA === 'walmdach',
+      photographed: offset === 0,
+      source: 'ziegel',
+    }));
+  }
+
   if (Array.isArray(input.segments) && input.segments.length > 0) {
     return input.segments.map((s) => ({
       areaM2: s.areaM2,
@@ -122,12 +145,36 @@ export function calculatePv(input, pv) {
   const obstructionPenalty = clamp(Number(input.obstructionLevel) || 0, 0, 3) * 0.07;
   const usableShare = clamp(baseUsable - obstructionPenalty, 0.3, 0.8);
 
+  const moduleAreaM2 = pv.moduleWidthM * pv.moduleHeightM;
   const faces = buildRoofFaces({ ...input, roofType }).map((face) => {
     const factor = orientationFactor(face.tiltDeg, face.azimuthDeg);
     const used = factor >= MIN_FACE_FACTOR;
-    const modules = used ? Math.floor((face.areaM2 * usableShare) / pv.moduleAreaM2) : 0;
+    let layout = null;
+    let modules;
+    if (face.widthM) {
+      // Echte Belegung mit Modulmaßen und Klemmabständen
+      layout = layoutFace({
+        widthM: face.widthM,
+        slopeLengthM: face.slopeLengthM,
+        pitchDeg: face.tiltDeg,
+        hip: face.hip,
+        module: { widthM: pv.moduleWidthM, heightM: pv.moduleHeightM },
+        gapM: pv.clampGapM,
+        margins: pv.margins,
+      });
+      // Hindernisse (Gauben, Fenster, Schornstein): je Stufe ca. 8 % der Module weniger
+      const blocked = Math.round(layout.modules * clamp(Number(input.obstructionLevel) || 0, 0, 3) * 0.08);
+      layout = removeModules(layout, blocked);
+      modules = used ? layout.modules : 0;
+    } else {
+      modules = used ? Math.floor((face.areaM2 * usableShare) / moduleAreaM2) : 0;
+    }
     const kwp = (modules * pv.moduleWp) / 1000;
     return {
+      widthM: face.widthM ? round(face.widthM, 2) : null,
+      slopeLengthM: face.slopeLengthM ? round(face.slopeLengthM, 2) : null,
+      photographed: Boolean(face.photographed),
+      layout: used ? layout : null,
       direction: compassLabel(face.azimuthDeg),
       azimuthDeg: round(face.azimuthDeg),
       tiltDeg: round(face.tiltDeg),
@@ -166,10 +213,14 @@ export function calculatePv(input, pv) {
     lifetimeSavings += savingsPerYearEur * (1 - pv.degradationPerYear) ** y;
   }
 
+  const usedLayouts = faces.filter((f) => f.layout).map((f) => f.layout);
   return {
     roofType,
     roofTypeLabel: ROOF_TYPES[roofType].label,
+    method: faces[0]?.source ?? 'keine',
     faces,
+    product: { module: pv.moduleName, moduleWp: pv.moduleWp, moduleSize: `${deNum(pv.moduleWidthM * 100)} × ${deNum(pv.moduleHeightM * 100)} cm`, mounting: pv.mountingName },
+    bom: usedLayouts.length ? k2BillOfMaterials(usedLayouts, { hookSpacingM: pv.hookSpacingM }) : null,
     modules,
     kwp,
     yieldKwh,

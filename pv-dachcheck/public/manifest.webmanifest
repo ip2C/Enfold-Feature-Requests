@@ -3,8 +3,8 @@
   "short_name": "Dachcheck",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f4f7fb",
-  "theme_color": "#0d4d8c",
+  "background_color": "#ffffff",
+  "theme_color": "#0b4f9c",
   "lang": "de",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

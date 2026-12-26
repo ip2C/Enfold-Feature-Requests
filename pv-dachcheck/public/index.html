@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Solar-Dachcheck – Was kann Ihr Dach?</title>
-  <meta name="description" content="Kostenloser Solar-Dachcheck: In 2 Minuten sehen, wie viel Photovoltaik auf Ihr Dach passt, was sie erzeugt und was Sie sparen.">
-  <meta name="theme-color" content="#0d4d8c">
+  <title>Solar-Dachcheck – Ihre Photovoltaik-Planung in 3 Minuten</title>
+  <meta name="description" content="Kostenloser Solar-Dachcheck: Zwei Fotos von Ihrem Haus genügen – wir planen Ihre Photovoltaik-Anlage mit Modulbelegung, Ertrag und Ersparnis.">
+  <meta name="theme-color" content="#0b4f9c">
   <!-- Leer lassen für die Website. Für eine App-Version: volle Server-Adresse eintragen. -->
   <meta name="pv-api-base" content="">
   <link rel="manifest" href="manifest.webmanifest">
@@ -25,92 +25,103 @@
     <section class="step" data-step="start">
       <div class="hero">
         <div class="hero-sun" aria-hidden="true"></div>
-        <h1>Was kann Ihr Dach?</h1>
-        <p class="lead">In 2 Minuten zur persönlichen Solar-Einschätzung: Anlagengröße, Stromertrag und Ersparnis – kostenlos und unverbindlich.</p>
-        <ul class="checklist">
-          <li>Adresse eingeben &amp; Dach auf dem Satellitenbild markieren</li>
-          <li>Foto vom Haus machen – unsere KI schätzt die Dachneigung</li>
-          <li>Ergebnis sofort sehen und per E-Mail erhalten</li>
-        </ul>
+        <h1>Ihre Solaranlage –<br><span class="hl">in 3 Minuten geplant</span></h1>
+        <p class="lead">Zwei Fotos von Ihrem Haus genügen. Wir zeigen Ihnen, wie viele Module auf Ihr Dach passen, was sie erzeugen und was Sie sparen.</p>
+        <ol class="checklist">
+          <li><b>Kontakt &amp; Adresse</b> – damit wir Ihr Dach auf der Karte finden</li>
+          <li><b>2 Fotos</b> – eins seitlich, eins von vorn. Ein Raster hilft Ihnen dabei.</li>
+          <li><b>Ihre Planung</b> – mit Modulbelegung, sofort und per E-Mail</li>
+        </ol>
       </div>
     </section>
 
-    <!-- 1: Adresse -->
-    <section class="step" data-step="address">
-      <h2>Wo steht Ihr Gebäude?</h2>
-      <p class="hint">Geben Sie Ihre Adresse ein – wir zeigen Ihnen Ihr Dach von oben.</p>
-      <div id="place-autocomplete" class="field"></div>
-      <label class="field" id="address-fallback" hidden>
-        <span>Adresse</span>
-        <input type="text" id="address-input" autocomplete="street-address" placeholder="Straße Hausnummer, PLZ Ort">
-      </label>
-      <button type="button" class="btn btn-ghost" id="use-location">&#9678; Aktuellen Standort verwenden</button>
-      <p class="selected-address" id="selected-address" hidden></p>
-    </section>
-
-    <!-- 2: Dach auf der Karte -->
-    <section class="step" data-step="map">
-      <h2>Markieren Sie Ihr Dach</h2>
-      <div class="notice notice-success" id="solar-found" hidden>
-        <strong>Google-Solardaten gefunden:</strong> <span id="solar-summary"></span>
-        <label class="check"><input type="checkbox" id="use-solar" checked> Diese Dachdaten verwenden</label>
-      </div>
-      <p class="hint" id="map-hint">Tippen Sie nacheinander auf die <strong>Ecken Ihres Daches</strong>. Die Punkte lassen sich danach verschieben.</p>
-      <div class="map" id="map"></div>
-      <div class="map-tools" id="map-tools">
-        <button type="button" class="btn btn-small" id="map-undo">Letzten Punkt entfernen</button>
-        <button type="button" class="btn btn-small" id="map-reset">Neu beginnen</button>
-        <span class="area" id="map-area">0 m²</span>
-      </div>
-      <label class="field" id="manual-area" hidden>
-        <span>Grundfläche des Daches (Draufsicht) in m²</span>
-        <input type="number" id="footprint-input" inputmode="decimal" min="10" max="5000" placeholder="z. B. 110">
-        <small>Tipp: Grundfläche des Hauses inkl. Dachüberstand.</small>
-      </label>
-    </section>
-
-    <!-- 3: Foto -->
-    <section class="step" data-step="photo">
-      <h2>Ein Foto von Ihrem Haus</h2>
-      <p class="hint">Fotografieren Sie Ihr Haus so, dass das <strong>Dach und ein Giebel</strong> gut zu sehen sind – am besten etwas seitlich von der Straße aus. Unsere KI schätzt daraus Dachform und Neigung.</p>
-      <label class="photo-drop" id="photo-drop">
-        <input type="file" id="photo-input" accept="image/*" capture="environment">
-        <img id="photo-preview" alt="" hidden>
-        <span id="photo-cta"><span class="camera" aria-hidden="true">&#128247;</span><br>Kamera öffnen oder Foto wählen</span>
-      </label>
-      <div class="ai-status" id="ai-status" hidden></div>
-      <div class="card" id="ai-result" hidden></div>
-      <p class="small">Das Foto wird nur für die Analyse verwendet und nicht gespeichert.</p>
-    </section>
-
-    <!-- 4: Dachdetails -->
-    <section class="step" data-step="roof">
-      <h2>Ihr Dach im Detail</h2>
-      <div id="roof-from-solar" hidden>
-        <p class="hint">Diese Dachflächen hat Google für Ihr Gebäude erkannt:</p>
-        <ul class="segments" id="segment-list"></ul>
-      </div>
-      <div id="roof-manual">
-        <fieldset class="field">
-          <legend>Dachform</legend>
-          <div class="choice-grid" id="roof-types"></div>
-        </fieldset>
-        <label class="field" id="tilt-field">
-          <span>Dachneigung: <strong id="tilt-value">35°</strong> <em class="badge" id="tilt-ai" hidden>KI-Schätzung</em></span>
-          <input type="range" id="tilt-input" min="5" max="60" step="1" value="35">
+    <!-- 1: Kontakt + Adresse (Lead wird sofort gespeichert) -->
+    <section class="step" data-step="contact">
+      <h2>Wohin dürfen wir Ihre Planung schicken?</h2>
+      <p class="hint">Nur vier Angaben – den Rest erledigen die Fotos.</p>
+      <form id="lead-form" novalidate>
+        <label class="field"><span>Name</span><input name="name" required autocomplete="name"></label>
+        <label class="field"><span>Telefon</span><input name="phone" type="tel" required autocomplete="tel" inputmode="tel"></label>
+        <label class="field"><span>E-Mail</span><input name="email" type="email" required autocomplete="email" inputmode="email"></label>
+        <div class="field">
+          <span class="label">Adresse des Gebäudes</span>
+          <div id="place-autocomplete"></div>
+          <input type="text" id="address-input" name="address" autocomplete="street-address" placeholder="Straße Hausnummer, PLZ Ort" hidden>
+          <p class="selected-address" id="selected-address" hidden></p>
+        </div>
+        <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+        <label class="check consent"><input type="checkbox" name="consent" required>
+          <span id="consent-text">Ich bin einverstanden, dass meine Angaben und Fotos zur Planung gespeichert werden und man mich per E-Mail und Telefon kontaktiert. Widerruf jederzeit möglich. Details in der <a id="privacy-link" href="/datenschutz" target="_blank" rel="noopener">Datenschutzerklärung</a>.</span>
         </label>
-        <fieldset class="field">
-          <legend>In welche Richtung zeigt die <strong>beste Dachseite</strong>?</legend>
-          <div class="compass" id="compass"></div>
-          <button type="button" class="btn btn-ghost btn-small" id="use-compass">&#129517; Mit Handy-Kompass bestimmen</button>
-          <small id="compass-help" hidden>Stellen Sie sich mit dem Rücken an die Hauswand unter dieser Dachseite und halten Sie das Handy flach vor sich.</small>
-        </fieldset>
-      </div>
+        <p class="error" id="form-error" role="alert" hidden></p>
+      </form>
     </section>
 
-    <!-- 5: Verbrauch -->
+    <!-- 2: Ausrichtung -->
+    <section class="step" data-step="orientation">
+      <h2>Welche Dachseite fotografieren Sie?</h2>
+      <div class="notice notice-success" id="solar-found" hidden></div>
+      <div class="map" id="map" hidden></div>
+      <p class="hint">Wählen Sie die Himmelsrichtung, in die die Dachfläche zeigt, die Sie gleich <b>von vorn</b> fotografieren – meist die Straßenseite.</p>
+      <div class="compass" id="compass"></div>
+      <button type="button" class="btn btn-ghost btn-small" id="use-compass">&#129517; Mit Handy-Kompass bestimmen</button>
+      <small id="compass-help" hidden>Stellen Sie sich mit dem Rücken an die Hauswand unter dieser Dachseite und halten Sie das Handy flach vor sich.</small>
+    </section>
+
+    <!-- 3: Foto seitlich (Dachneigung) -->
+    <section class="step" data-step="photo-side">
+      <h2>Foto 1: Haus schräg von der Seite</h2>
+      <p class="hint">Gehen Sie so weit zurück, dass der <b>Giebel (das Dreieck)</b> komplett zu sehen ist, und passen Sie ihn in das Raster ein. Daraus berechnen wir die Dachneigung.</p>
+      <div class="camera" data-kind="side"></div>
+    </section>
+
+    <!-- 4: Foto frontal (Ziegel zählen) -->
+    <section class="step" data-step="photo-front">
+      <h2>Foto 2: Dachfläche von vorn</h2>
+      <p class="hint">Stellen Sie sich <b>gerade vor die Dachfläche</b>. Die untere Linie auf die Dachrinne, die obere auf den First – so können die Ziegel gezählt werden.</p>
+      <div class="camera" data-kind="front"></div>
+    </section>
+
+    <!-- 5: Dach prüfen + Modulbelegung -->
+    <section class="step" data-step="roof">
+      <h2>Ihre Dachfläche</h2>
+      <div class="ai-status" id="ai-status" hidden></div>
+      <div class="layout-preview card" id="layout-preview"></div>
+      <fieldset class="field">
+        <legend>Dachform</legend>
+        <div class="choice-grid" id="roof-types"></div>
+      </fieldset>
+      <label class="field">
+        <span>Dachneigung: <strong id="tilt-value">35°</strong> <em class="badge" id="tilt-ai" hidden>aus Foto</em></span>
+        <input type="range" id="tilt-input" min="5" max="60" step="1" value="35">
+      </label>
+      <div class="field">
+        <span class="label">Ziegel gezählt <em class="badge" id="tiles-ai" hidden>aus Foto</em></span>
+        <div class="tile-grid">
+          <label>nebeneinander (Breite)<span class="stepper"><button type="button" data-step-for="tiles-h" data-delta="-1">−</button><input type="number" id="tiles-h" inputmode="numeric" min="0" max="200" value="0"><button type="button" data-step-for="tiles-h" data-delta="1">+</button></span></label>
+          <label>Reihen (Traufe → First)<span class="stepper"><button type="button" data-step-for="tiles-v" data-delta="-1">−</button><input type="number" id="tiles-v" inputmode="numeric" min="0" max="80" value="0"><button type="button" data-step-for="tiles-v" data-delta="1">+</button></span></label>
+        </div>
+        <details class="small-details">
+          <summary>Ziegelmaße anpassen</summary>
+          <label>Deckbreite je Ziegel: <strong id="tile-w-value">23 cm</strong><input type="range" id="tile-w" min="18" max="30" step="0.5" value="23"></label>
+          <label>Decklänge je Ziegel: <strong id="tile-l-value">32 cm</strong><input type="range" id="tile-l" min="29" max="34" step="0.5" value="32"></label>
+        </details>
+        <small id="roof-size"></small>
+      </div>
+      <label class="field"><span>Hindernisse auf dieser Dachfläche</span>
+        <select id="obstructions">
+          <option value="0">Keine – freie Fläche</option>
+          <option value="1">Dachfenster / Antenne</option>
+          <option value="2">Gaube(n)</option>
+          <option value="3">Viele Hindernisse / Verschattung</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-link" id="need-visit">Ich kann das nicht ermitteln – bitte beraten Sie mich vor Ort</button>
+    </section>
+
+    <!-- 6: Verbrauch -->
     <section class="step" data-step="usage">
-      <h2>Ihr Stromverbrauch</h2>
+      <h2>Fast geschafft: Ihr Stromverbrauch</h2>
       <fieldset class="field">
         <legend>Personen im Haushalt</legend>
         <div class="choice-row" id="persons"></div>
@@ -127,55 +138,47 @@
       </fieldset>
     </section>
 
-    <!-- 6: Teaser + Kontakt -->
-    <section class="step" data-step="contact">
-      <div class="result-teaser" id="teaser"></div>
-      <h2>Ihre vollständige Auswertung</h2>
-      <p class="hint">Wohin dürfen wir Ihre Auswertung mit Wirtschaftlichkeitsrechnung schicken?</p>
-      <form id="lead-form" novalidate>
-        <label class="field"><span>Name *</span><input name="name" required autocomplete="name"></label>
-        <label class="field"><span>E-Mail *</span><input name="email" type="email" required autocomplete="email" inputmode="email"></label>
-        <label class="field"><span>Telefon *</span><input name="phone" type="tel" required autocomplete="tel" inputmode="tel"></label>
-        <label class="field"><span>Sie sind …</span>
-          <select name="ownership">
-            <option value="eigentuemer">Eigentümer/in</option>
-            <option value="kauf-geplant">Kauf geplant</option>
-            <option value="mieter">Mieter/in</option>
-          </select>
-        </label>
-        <label class="field"><span>Wann möchten Sie starten?</span>
-          <select name="timeline">
-            <option value="sofort">So bald wie möglich</option>
-            <option value="3-monate">In den nächsten 3 Monaten</option>
-            <option value="12-monate">Innerhalb eines Jahres</option>
-            <option value="informieren">Ich informiere mich nur</option>
-          </select>
-        </label>
-        <label class="check"><input type="checkbox" name="callbackWanted"> Bitte rufen Sie mich zurück</label>
-        <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
-        <label class="check consent"><input type="checkbox" name="consent" required>
-          <span id="consent-text">Ich bin einverstanden, dass meine Angaben zur Bearbeitung meiner Anfrage gespeichert werden und man mich per E-Mail und Telefon kontaktiert. Die Einwilligung kann ich jederzeit widerrufen. Details in der <a id="privacy-link" href="/datenschutz" target="_blank" rel="noopener">Datenschutzerklärung</a>.</span>
-        </label>
-        <p class="error" id="form-error" role="alert" hidden></p>
-      </form>
-    </section>
-
     <!-- 7: Ergebnis -->
     <section class="step" data-step="result">
       <div class="thanks">
-        <h2>Vielen Dank!</h2>
-        <p>Ihre Auswertung ist per E-Mail unterwegs. Wir melden uns in Kürze für die Detailplanung.</p>
+        <h2>Ihre Solar-Planung</h2>
+        <p>Die Planung ist per E-Mail unterwegs. Wir melden uns in Kürze mit Ihrem Angebot.</p>
       </div>
       <div id="full-result"></div>
-      <p class="small">Unverbindliche Schätzung auf Basis Ihrer Angaben. Die genaue Planung erfolgt nach einer Vor-Ort-Prüfung.</p>
+      <p class="small">Unverbindliche Vorplanung auf Basis Ihrer Fotos und Angaben. Die genaue Planung erfolgt nach einer Vor-Ort-Prüfung.</p>
+    </section>
+
+    <!-- 8: Nur Kontakt – Beratung vor Ort -->
+    <section class="step" data-step="visit">
+      <div class="thanks">
+        <div class="hero-sun small" aria-hidden="true"></div>
+        <h2>Kein Problem – wir kommen vorbei!</h2>
+        <p>Ihre Anfrage ist gespeichert. Wir melden uns bei Ihnen, um einen Termin zu vereinbaren, und schauen uns Ihr Dach direkt vor Ort an.</p>
+      </div>
     </section>
   </main>
 
   <footer class="actionbar">
-    <button type="button" class="btn btn-primary" id="next">Jetzt Dach prüfen</button>
+    <button type="button" class="btn btn-primary" id="next">Jetzt starten</button>
     <button type="button" class="btn btn-link" id="skip" hidden>Überspringen</button>
   </footer>
 </div>
+
+<!-- Vorlage für die Kamera mit Drahtgitter (wird für beide Fotos verwendet) -->
+<template id="camera-template">
+  <div class="cam-view">
+    <video playsinline muted autoplay></video>
+    <img class="cam-photo" alt="" hidden>
+    <svg class="cam-overlay" viewBox="0 0 300 400" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="cam-placeholder"><span>&#128247;</span><br>Kamera wird gestartet …</div>
+  </div>
+  <div class="cam-actions">
+    <button type="button" class="btn btn-shutter" data-action="shoot" aria-label="Foto aufnehmen"></button>
+    <button type="button" class="btn btn-small" data-action="retake" hidden>Neu aufnehmen</button>
+    <label class="btn btn-small btn-upload">Foto aus Galerie<input type="file" accept="image/*" hidden></label>
+  </div>
+  <p class="cam-status small" aria-live="polite"></p>
+</template>
 <script type="module" src="app.js"></script>
 </body>
 </html>

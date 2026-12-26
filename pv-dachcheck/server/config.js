@@ -56,8 +56,24 @@ export const config = {
   // Annahmen für die Wirtschaftlichkeitsrechnung (Deutschland, Stand 2026).
   // Bitte regelmäßig an eure tatsächlichen Preise anpassen.
   pv: {
-    moduleWp: num(process.env.PV_MODULE_WP, 440),
-    moduleAreaM2: num(process.env.PV_MODULE_AREA_M2, 1.95),
+    // Modul: Solyco, 113,5 × 180 cm. Leistung bitte an das tatsächliche Modell anpassen.
+    moduleName: process.env.PV_MODULE_NAME || 'Solyco Glas-Glas-Modul',
+    moduleWp: num(process.env.PV_MODULE_WP, 450),
+    moduleWidthM: num(process.env.PV_MODULE_WIDTH_M, 1.135),
+    moduleHeightM: num(process.env.PV_MODULE_HEIGHT_M, 1.8),
+    // Montagesystem K2: 2 cm Abstand durch die Klemmen zwischen den Modulen
+    mountingName: process.env.PV_MOUNTING_NAME || 'K2 Systems (Aufdach, Ziegel)',
+    clampGapM: num(process.env.PV_CLAMP_GAP_M, 0.02),
+    hookSpacingM: num(process.env.PV_HOOK_SPACING_M, 1.2),
+    // Abstand der Module zu Ortgang (Seite), First und Traufe
+    margins: {
+      sideM: num(process.env.PV_MARGIN_SIDE_M, 0.3),
+      ridgeM: num(process.env.PV_MARGIN_RIDGE_M, 0.3),
+      eaveM: num(process.env.PV_MARGIN_EAVE_M, 0.3),
+    },
+    // Ziegel-Deckmaße (Durchschnitt): Breite ~23 cm, Länge je nach Ziegel 29–34 cm
+    tileWidthCm: num(process.env.PV_TILE_WIDTH_CM, 23),
+    tileLengthCm: num(process.env.PV_TILE_LENGTH_CM, 32),
     specificYieldKwhPerKwp: num(process.env.PV_SPECIFIC_YIELD, 950), // Süd, 30–35°, Mitteldeutschland
     electricityPriceEur: num(process.env.PV_ELECTRICITY_PRICE, 0.35),
     feedInTariffEur: num(process.env.PV_FEED_IN_TARIFF, 0.078),

@@ -1,7 +1,9 @@
 // HTTP-Server: liefert die Web-App aus (public/) und stellt die API bereit.
 
 import express from 'express';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { calculatePv, ROOF_TYPES } from './pv-calculator.js';
@@ -34,8 +36,8 @@ app.use('/api', (req, res, next) => {
   if (origin && config.appOrigins.includes(origin)) {
     res.set('Access-Control-Allow-Origin', origin);
     res.set('Vary', 'Origin');
-    res.set('Access-Control-Allow-Headers', 'content-type, authorization');
-    res.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'content-type, authorization, x-lead-token');
+    res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
   }
   next();
@@ -51,6 +53,8 @@ app.get('/api/config', (req, res) => {
     solarEnabled: Boolean(config.google.solarServerKey),
     company: config.company,
     roofTypes: Object.fromEntries(Object.entries(ROOF_TYPES).map(([k, v]) => [k, v.label])),
+    tile: { widthCm: config.pv.tileWidthCm, lengthCm: config.pv.tileLengthCm },
+    product: { module: config.pv.moduleName, mounting: config.pv.mountingName },
   });
 });
 
@@ -67,14 +71,15 @@ app.get('/api/solar', rateLimit({ windowMs: 60_000, max: 20 }), async (req, res)
   }
 });
 
-app.post('/api/analyze-photo', rateLimit({ windowMs: 10 * 60_000, max: 5 }), async (req, res) => {
+app.post('/api/analyze-photo', rateLimit({ windowMs: 10 * 60_000, max: 12 }), async (req, res) => {
   if (!analyzeRoofPhoto) return res.status(503).json({ error: 'KI-Analyse ist nicht aktiviert' });
-  const { imageBase64, mediaType } = req.body ?? {};
+  const { kind, imageBase64, mediaType } = req.body ?? {};
+  if (!['side', 'front'].includes(kind)) return res.status(400).json({ error: 'Unbekannte Fotoart' });
   if (typeof imageBase64 !== 'string' || imageBase64.length < 1000) {
     return res.status(400).json({ error: 'Kein Foto übermittelt' });
   }
   try {
-    res.json(await analyzeRoofPhoto({ imageBase64, mediaType }));
+    res.json(await analyzeRoofPhoto({ kind, imageBase64, mediaType }));
   } catch (err) {
     console.error('[ai]', err);
     const message = err instanceof RoofAnalysisError ? err.message : 'Analyse fehlgeschlagen';
@@ -82,45 +87,99 @@ app.post('/api/analyze-photo', rateLimit({ windowMs: 10 * 60_000, max: 5 }), asy
   }
 });
 
-app.post('/api/calculate', rateLimit({ windowMs: 60_000, max: 60 }), (req, res) => {
+app.post('/api/calculate', rateLimit({ windowMs: 60_000, max: 120 }), (req, res) => {
   res.json(calculatePv(parseRoofInput(req.body), config.pv));
 });
 
+// Schritt 1 der App: Kontakt + Adresse. Der Lead wird SOFORT gespeichert – auch wer danach
+// mit den Fotos nicht klarkommt, ist für einen Rückruf oder Besuch vor Ort erfasst.
 app.post('/api/leads', rateLimit({ windowMs: 60 * 60_000, max: 10 }), async (req, res) => {
   const body = req.body ?? {};
-  if (body.website) return res.json({ ok: true }); // Honeypot-Feld: nur Bots füllen es aus
+  if (body.website) return res.status(201).json({ id: 'ok', token: 'ok' }); // Honeypot: nur Bots füllen es aus
 
   const contact = parseContact(body.contact);
   if (contact.errors.length) return res.status(400).json({ error: contact.errors.join(' ') });
+  const address = parseAddress(body.address);
+  if (address.formatted.length < 5) return res.status(400).json({ error: 'Bitte geben Sie die Adresse des Gebäudes an.' });
   if (body.consent !== true) return res.status(400).json({ error: 'Bitte stimmen Sie der Kontaktaufnahme zu.' });
 
-  // Ergebnis serverseitig neu berechnen – Zahlen aus dem Browser werden nicht übernommen.
-  const roof = parseRoofInput(body.roof);
-  const result = calculatePv(roof, config.pv);
-  const extras = { storage: roof.storage, wallbox: roof.wallbox, heatPump: roof.heatPump };
-  const score = scoreLead({ result, contact: contact.value, extras });
-
+  // Geheimer Schlüssel, mit dem nur dieser Browser die Planung später nachreichen darf.
+  const token = randomBytes(24).toString('base64url');
   const lead = await leads.create({
+    stage: 'kontakt',
     contact: contact.value,
-    address: parseAddress(body.address),
-    roof,
-    result,
-    score,
-    aiAnalysis: parseAiAnalysis(body.aiAnalysis),
+    address,
+    score: scoreLead({ result: null, contact: contact.value }),
+    tokenHash: hashToken(token),
     source: { utm: pickStrings(body.utm, ['source', 'medium', 'campaign', 'term', 'content']), referrer: str(body.referrer, 300) },
     consent: { contact: true, at: new Date().toISOString(), text: str(body.consentText, 500) },
   });
 
-  // Mails und Webhook dürfen den Lead nicht verhindern – Fehler nur protokollieren.
-  const adminUrl = `${config.publicBaseUrl}/admin.html#${lead.id}`;
-  await Promise.allSettled([
-    mailer.sendCustomerConfirmation(lead),
-    mailer.sendSalesNotification(lead, adminUrl),
-    pushToWebhook(lead),
-  ]).then((results) => results.forEach((r) => r.status === 'rejected' && console.error('[lead:followup]', r.reason)));
-
-  res.status(201).json({ id: lead.id, result });
+  // Erster Kontakt: Bestätigung an den Interessenten + Info an den Vertrieb.
+  await followUp([mailer.sendFirstContact(lead), mailer.sendSalesNotification(lead, adminUrl(lead)), pushToWebhook(lead)]);
+  res.status(201).json({ id: lead.id, token });
 });
+
+// Schritt 2: Dachplanung (Fotos, KI-Werte, Belegung) zum Lead nachreichen.
+app.put('/api/leads/:id/planning', rateLimit({ windowMs: 60 * 60_000, max: 20 }), async (req, res) => {
+  const existing = await leads.get(req.params.id);
+  if (!existing || !tokenMatches(req.get('x-lead-token'), existing.tokenHash)) {
+    return res.status(404).json({ error: 'Anfrage nicht gefunden' });
+  }
+  const body = req.body ?? {};
+  // Ergebnis serverseitig neu berechnen – Zahlen aus dem Browser werden nicht übernommen.
+  const roof = parseRoofInput(body.roof);
+  const result = calculatePv(roof, config.pv);
+  const photos = await savePhotos(existing.id, body.photos);
+  const extras = { storage: roof.storage, wallbox: roof.wallbox, heatPump: roof.heatPump };
+  const lead = await leads.update(existing.id, {
+    stage: 'geplant',
+    roof,
+    result,
+    photos: { ...existing.photos, ...photos },
+    aiAnalysis: { side: parseAiAnalysis(body.aiAnalysis?.side), front: parseAiAnalysis(body.aiAnalysis?.front) },
+    score: scoreLead({ result, contact: existing.contact, extras, photoCount: Object.keys({ ...existing.photos, ...photos }).length }),
+  });
+
+  await followUp([mailer.sendPlanningResult(lead), mailer.sendSalesNotification(lead, adminUrl(lead)), pushToWebhook(lead)]);
+  res.json({ result });
+});
+
+const PHOTO_DIR = path.join(config.dataDir, 'photos');
+
+async function savePhotos(leadId, photos = {}) {
+  const saved = {};
+  for (const kind of ['side', 'front']) {
+    const data = photos?.[kind];
+    if (typeof data !== 'string' || data.length < 1000) continue;
+    const buffer = Buffer.from(data, 'base64');
+    // Nur echte JPEGs speichern (Dateisignatur FF D8 FF)
+    if (buffer[0] !== 0xff || buffer[1] !== 0xd8 || buffer[2] !== 0xff) continue;
+    await mkdir(PHOTO_DIR, { recursive: true });
+    await writeFile(path.join(PHOTO_DIR, `${leadId}-${kind}.jpg`), buffer);
+    saved[kind] = true;
+  }
+  return saved;
+}
+
+function hashToken(token) {
+  return createHash('sha256').update(String(token)).digest('hex');
+}
+
+function tokenMatches(token, expectedHash) {
+  if (!token || !expectedHash) return false;
+  const a = Buffer.from(hashToken(token), 'hex');
+  const b = Buffer.from(expectedHash, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const adminUrl = (lead) => `${config.publicBaseUrl}/admin.html#${lead.id}`;
+
+// Mails und Webhook dürfen die Anfrage nicht verhindern – Fehler nur protokollieren.
+async function followUp(promises) {
+  const results = await Promise.allSettled(promises);
+  results.forEach((r) => r.status === 'rejected' && console.error('[lead:followup]', r.reason));
+}
 
 // ---------- Vertriebs-Dashboard (Lead-Pipeline) ----------
 
@@ -135,9 +194,14 @@ function requireAdmin(req, res, next) {
 }
 
 app.get('/api/admin/leads', requireAdmin, async (req, res) => {
-  const all = await leads.list();
+  const all = (await leads.list()).map(({ tokenHash, ...lead }) => lead);
   all.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   res.json({ leads: all, statuses: LEAD_STATUSES });
+});
+
+app.get('/api/admin/leads/:id/photos/:kind', requireAdmin, (req, res) => {
+  if (!['side', 'front'].includes(req.params.kind) || !/^[0-9a-f-]{36}$/.test(req.params.id)) return res.sendStatus(404);
+  res.sendFile(path.join(PHOTO_DIR, `${req.params.id}-${req.params.kind}.jpg`), (err) => err && res.sendStatus(404));
 });
 
 app.patch('/api/admin/leads/:id', requireAdmin, async (req, res) => {
@@ -146,15 +210,17 @@ app.patch('/api/admin/leads/:id', requireAdmin, async (req, res) => {
   if (typeof req.body?.notes === 'string') patch.notes = req.body.notes.slice(0, 5000);
   const lead = await leads.update(req.params.id, patch);
   if (!lead) return res.status(404).json({ error: 'Lead nicht gefunden' });
-  res.json(lead);
+  const { tokenHash, ...visible } = lead;
+  res.json(visible);
 });
 
 app.get('/api/admin/leads.csv', requireAdmin, async (req, res) => {
   const rows = (await leads.list()).map((l) => [
-    l.createdAt, l.status, l.score?.grade, l.score?.score, l.contact.name, l.contact.email, l.contact.phone,
-    l.address?.formatted, l.result?.kwp, l.result?.yieldKwh, l.result?.investmentEur, l.contact.timeline, l.contact.ownership,
+    l.createdAt, l.status, l.stage === 'geplant' ? 'Planung fertig' : 'nur Kontakt', l.score?.grade, l.score?.score,
+    l.contact.name, l.contact.email, l.contact.phone, l.address?.formatted, l.result?.modules, l.result?.kwp,
+    l.result?.yieldKwh, l.result?.investmentEur,
   ]);
-  const header = ['Datum', 'Status', 'Klasse', 'Score', 'Name', 'E-Mail', 'Telefon', 'Adresse', 'kWp', 'kWh/Jahr', 'Investition', 'Zeitraum', 'Eigentum'];
+  const header = ['Datum', 'Status', 'Stand', 'Klasse', 'Score', 'Name', 'E-Mail', 'Telefon', 'Adresse', 'Module', 'kWp', 'kWh/Jahr', 'Investition'];
   res.type('text/csv; charset=utf-8').attachment('leads.csv');
   res.send('﻿' + [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\n'));
 });
@@ -191,6 +257,10 @@ export function parseRoofInput(body = {}) {
     tiltDeg: n(body.tiltDeg, 0, 70, 35),
     azimuthDeg: n(body.azimuthDeg, 0, 360, 180),
     obstructionLevel: n(body.obstructionLevel, 0, 3, 0),
+    tilesHorizontal: Math.round(n(body.tilesHorizontal, 0, 200, 0)),
+    tilesVertical: Math.round(n(body.tilesVertical, 0, 80, 0)),
+    tileWidthCm: n(body.tileWidthCm, 15, 40, config.pv.tileWidthCm),
+    tileLengthCm: n(body.tileLengthCm, 20, 45, config.pv.tileLengthCm),
     segments: segments?.length ? segments : undefined,
     persons: n(body.persons, 1, 10, 3),
     annualConsumptionKwh: n(body.annualConsumptionKwh, 0, 100_000, 0),
@@ -205,10 +275,6 @@ export function parseContact(c = {}) {
     name: str(c.name, 120),
     email: str(c.email, 200).toLowerCase(),
     phone: str(c.phone, 40),
-    ownership: ['eigentuemer', 'kauf-geplant', 'mieter'].includes(c.ownership) ? c.ownership : 'unbekannt',
-    timeline: ['sofort', '3-monate', '12-monate', 'informieren'].includes(c.timeline) ? c.timeline : 'unbekannt',
-    callbackWanted: Boolean(c.callbackWanted),
-    message: str(c.message, 2000),
   };
   const errors = [];
   if (value.name.length < 2) errors.push('Bitte geben Sie Ihren Namen an.');
@@ -232,9 +298,12 @@ function parseAiAnalysis(a) {
     roofType: str(a.roofType, 30),
     pitchDeg: Number(a.pitchDeg) || null,
     pitchConfidence: str(a.pitchConfidence, 20),
+    tilesHorizontal: Number(a.tilesHorizontal) || null,
+    tilesVertical: Number(a.tilesVertical) || null,
+    tileCountConfidence: str(a.tileCountConfidence, 20),
+    tileType: str(a.tileType, 60),
     roofCovering: str(a.roofCovering, 100),
     obstructions: Array.isArray(a.obstructions) ? a.obstructions.slice(0, 10).map((o) => str(o, 100)) : [],
-    shadingRisk: str(a.shadingRisk, 20),
     salesNotes: str(a.salesNotes, 1000),
   };
 }

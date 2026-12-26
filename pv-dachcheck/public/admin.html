@@ -7,7 +7,7 @@
   <title>PV-Leads – Vertrieb</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <style>
-    :root { --primary:#0d4d8c; --accent:#f6b400; --border:#d9e1ea; --muted:#5d6b7a; font-family: system-ui, sans-serif; color:#1b2430; }
+    :root { --primary:#0b4f9c; --accent:#ff8a00; --border:#d9e1ea; --muted:#5d6b7a; font-family: system-ui, sans-serif; color:#1b2430; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
     body { margin: 0; background: #f4f7fb; }
@@ -30,6 +30,9 @@
     .side select, .side textarea { width: 100%; margin-bottom: 6px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; }
     .side textarea { min-height: 70px; }
     a { color: var(--primary); }
+    .stage { display: inline-block; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 10px; margin: 4px 0; }
+    .stage-done { background: #e6f5ec; color: #145c33; } .stage-open { background: #fff4e5; color: #a35300; }
+    .photos { display: flex; gap: 8px; margin-top: 8px; } .photos img { height: 120px; border-radius: 8px; cursor: zoom-in; }
     @media (max-width: 700px) { .lead { grid-template-columns: 48px 1fr; } .side { grid-column: 1 / -1; } }
   </style>
 </head>
@@ -99,9 +102,13 @@
         <div>
           <strong>${esc(c.name)}</strong> · <a href="tel:${esc(c.phone)}">${esc(c.phone)}</a> · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>
           <div class="meta">${new Date(l.createdAt).toLocaleString('de-DE')} · ${esc(l.address?.formatted || '–')} ${maps ? `· <a href="${maps}" target="_blank" rel="noopener">Satellit</a>` : ''}</div>
-          <div><b>${r.kwp.toLocaleString('de-DE')} kWp</b> · ${Math.round(r.yieldKwh).toLocaleString('de-DE')} kWh/a · ${esc(r.roofTypeLabel)} · ${esc(r.rating.label)} · ca. ${r.investmentEur.toLocaleString('de-DE')} €</div>
+          <div><span class="stage stage-${l.stage === 'geplant' ? 'done' : 'open'}">${l.stage === 'geplant' ? 'Planung fertig' : 'Nur Kontakt – Planung offen'}</span></div>
+          ${r ? `<div><b>${r.modules} Module · ${r.kwp.toLocaleString('de-DE')} kWp</b> · ${Math.round(r.yieldKwh).toLocaleString('de-DE')} kWh/a · ${esc(r.roofTypeLabel)} · ${esc(r.rating.label)} · ca. ${r.investmentEur.toLocaleString('de-DE')} €</div>` : ''}
+          ${r?.faces?.find((f) => f.photographed && f.widthM) ? (() => { const f = r.faces.find((x) => x.photographed); return `<div class="meta">Fotografierte Fläche: ${f.widthM.toLocaleString('de-DE')} × ${f.slopeLengthM.toLocaleString('de-DE')} m · ${esc(f.direction)} · ${l.roof.tiltDeg}° · Ziegel ${l.roof.tilesHorizontal} × ${l.roof.tilesVertical}</div>`; })() : ''}
+          ${r?.bom ? `<div class="meta">K2: ${r.bom.railLengthM.toLocaleString('de-DE')} m Schiene · ${r.bom.roofHooks} Dachhaken · ${r.bom.midClamps} Mittel- / ${r.bom.endClamps} Endklemmen</div>` : ''}
           <ul class="reasons">${sc.reasons.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-          ${l.aiAnalysis?.salesNotes ? `<div class="meta"><b>KI:</b> ${esc(l.aiAnalysis.salesNotes)}</div>` : ''}
+          ${['side', 'front'].map((k) => l.aiAnalysis?.[k]?.salesNotes ? `<div class="meta"><b>KI (${k === 'side' ? 'seitlich' : 'frontal'}):</b> ${esc(l.aiAnalysis[k].salesNotes)}</div>` : '').join('')}
+          ${l.photos ? `<div class="photos">${Object.keys(l.photos).map((k) => `<img data-photo="${esc(l.id)}/${k}" alt="Foto ${k === 'side' ? 'seitlich' : 'frontal'}">`).join('')}</div>` : ''}
           ${l.source?.utm?.source ? `<div class="meta">Quelle: ${esc(Object.values(l.source.utm).join(' / '))}</div>` : ''}
         </div>
         <div class="side">
@@ -110,6 +117,15 @@
         </div>
       </article>`;
     }).join('') || '<p>Keine Leads in dieser Ansicht.</p>';
+    loadPhotos();
+  }
+
+  // Fotos brauchen den Login-Token im Header – deshalb per fetch laden statt <img src>.
+  async function loadPhotos() {
+    for (const img of document.querySelectorAll('img[data-photo]')) {
+      const res = await api(`/api/admin/leads/${img.dataset.photo.replace('/', '/photos/')}`);
+      if (res.ok) img.src = URL.createObjectURL(await res.blob());
+    }
   }
 
   async function update(id, patch) {
@@ -135,6 +151,7 @@
   });
   $('#logout').addEventListener('click', logout);
   $('#sort').addEventListener('change', render);
+  $('#list').addEventListener('click', (e) => { if (e.target.matches('img[data-photo]') && e.target.src) window.open(e.target.src); });
   $('#pipeline').addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]');
     if (b) { filter = b.dataset.filter; render(); }

@@ -8,22 +8,26 @@ Website / SEO / Werbung
         │
         ▼
  ┌─────────────── Solar-Dachcheck (diese App) ───────────────┐
- │ 1. Adresse       Google Places Autocomplete / GPS          │
- │ 2. Dach          Satellitenbild: Dachecken antippen → m²   │
- │                  Google Solar API: echte Dachflächen       │
- │ 3. Foto          Handykamera → KI (Claude) schätzt         │
- │                  Dachform, Neigung, Hindernisse            │
- │ 4. Details       Dachform, Neigung, Ausrichtung (Kompass)  │
- │ 5. Verbrauch     Personen/kWh, Speicher, Wallbox, WP       │
- │ 6. Vorschau      kWp + kWh sichtbar, € verschwommen        │
- │    + Kontakt     Name, E-Mail, Telefon, Einwilligung       │
- │ 7. Ergebnis      volle Wirtschaftlichkeitsrechnung         │
+ │ 1. Kontakt       Name, Telefon, E-Mail, Adresse            │
+ │                  → Lead wird SOFORT gespeichert            │
+ │                  → erste E-Mail an Interessent + Vertrieb  │
+ │ 2. Ausrichtung   Google-Satellitenbild / Solar API +       │
+ │                  Kompass (N, NO, O … der fotografierten    │
+ │                  Dachseite)                                │
+ │ 3. Foto seitlich Kamera mit Drahtgitter (Giebel-Dreieck)   │
+ │                  → KI schätzt die Dachneigung              │
+ │ 4. Foto frontal  Kamera mit Drahtgitter (Traufe/First)     │
+ │                  → KI zählt die Ziegel                     │
+ │ 5. Dach prüfen   Werte korrigierbar, Live-Modulbelegung    │
+ │                  (Solyco 113,5 × 180 cm, K2, 2 cm Klemmen) │
+ │ 6. Verbrauch     Personen/kWh, Speicher, Wallbox, WP       │
+ │ 7. Ergebnis      Belegungsplan, kWp, Ertrag, Ersparnis,    │
+ │                  K2-Stückliste → E-Mail                    │
+ │    oder          „Bitte vor Ort beraten“ (Lead bleibt)     │
  └────────────────────────────────────────────────────────────┘
         │
-        ├─► E-Mail an Interessenten (Auswertung)
-        ├─► E-Mail an Vertrieb (Lead-Klasse A/B/C)
-        ├─► optional Webhook → CRM / n8n / Zapier
-        └─► Vertriebs-Dashboard /admin.html (Lead-Pipeline)
+        ├─► Vertriebs-Dashboard /admin.html (Pipeline, Fotos, Stückliste)
+        └─► optional Webhook → CRM / n8n / Zapier
 ```
 
 ## Schnellstart
@@ -38,8 +42,8 @@ npm test                  # Tests für Rechenkern, Scoring und API
 
 **Online stellen unter einer Subdomain:** Schritt-für-Schritt in [DEPLOY.md](DEPLOY.md).
 
-**Demo-Modus:** Ohne Schlüssel läuft die App trotzdem – Adresse als Textfeld, Dachfläche wird
-manuell eingegeben, der Foto-Schritt entfällt, E-Mails werden nur in der Konsole ausgegeben.
+**Demo-Modus:** Ohne Schlüssel läuft die App trotzdem – Adresse als Textfeld, Ziegel werden
+manuell eingegeben, Fotos werden nur gespeichert (keine KI), E-Mails erscheinen nur in der Konsole.
 
 ## Dienste & Schlüssel
 
@@ -47,7 +51,7 @@ manuell eingegeben, der Foto-Schritt entfällt, E-Mails werden nur in der Konsol
 |---|---|---|---|
 | Adresssuche, Satellitenkarte | Maps JavaScript API, **Places API (New)**, Geocoding API | `GOOGLE_MAPS_BROWSER_KEY` | Schlüssel ist im Browser sichtbar → **HTTP-Referrer-Beschränkung** setzen |
 | Echte Dachflächen (Neigung, Ausrichtung, m²) | **Google Solar API** | `GOOGLE_SOLAR_SERVER_KEY` | Nur serverseitig. Abdeckung in DE vor allem in Städten; ohne Treffer greift die manuelle Eingabe |
-| KI-Fotoanalyse | Anthropic Claude (Vision) | `ANTHROPIC_API_KEY` | Max. 5 Analysen / 10 Min. pro IP; Foto wird nicht gespeichert |
+| KI-Fotoanalyse (Neigung, Ziegel zählen) | Anthropic Claude (Vision) | `ANTHROPIC_API_KEY` | Max. 12 Analysen / 10 Min. pro IP |
 | E-Mails | beliebiger SMTP-Server | `SMTP_*` | z. B. Microsoft 365, Strato, Mailjet, Brevo |
 | Dashboard | – | `ADMIN_TOKEN` | Langes Zufallspasswort |
 
@@ -89,22 +93,31 @@ Das Event `pv_lead_submitted` im Google Tag Manager als Conversion für Google A
 
 `server/lead-scoring.js` vergibt bis zu 100 Punkte:
 
-* **Dach (max. 45):** mögliche kWp, Ausrichtungsfaktor
-* **Kunde (max. 55):** Eigentümer/Mieter, Zeitrahmen, Interesse an Speicher/Wallbox/Wärmepumpe, Telefonnummer, Rückrufwunsch
+* **Dach (max. 50):** mögliche kWp, Ausrichtungsfaktor
+* **Kunde (max. 50):** Kontaktdaten, Planung abgeschlossen, Fotos, Interesse an Speicher/Wallbox/Wärmepumpe
+
+Leads, die nur Kontakt + Adresse hinterlassen haben, erscheinen im Dashboard als „Planung offen“ –
+diese Interessenten anrufen oder vorbeifahren.
 
 A ≥ 70 (sofort anrufen) · B ≥ 45 · C darunter. Die Gewichte sind Startwerte – nach einigen Wochen
 mit den echten Abschlüssen abgleichen und anpassen.
 
 ## Wie gerechnet wird
 
-`server/pv-calculator.js` (reine Funktionen, siehe Tests):
+`server/pv-calculator.js` und `server/roof-layout.js` (reine Funktionen, siehe Tests):
 
-1. **Dachfläche:** Google Solar API liefert echte Flächen. Sonst: eingezeichnete Fläche ist die
-   *Draufsicht* → echte Dachfläche = Draufsicht / cos(Neigung). Satteldach = 2 Flächen, Walmdach = 4.
-2. **Belegung:** 70 % nutzbar (Flachdach 55 %), minus Abzug für Hindernisse aus der KI-Analyse.
+1. **Dachmaße aus den Ziegeln:** Breite = Ziegel nebeneinander × 23 cm, Länge = Ziegelreihen × 29–34 cm
+   (einstellbar). Die Neigung kommt aus dem seitlichen Foto. Beim Sattel-/Walmdach wird die Rückseite
+   gleich groß angenommen und mit belegt, wenn sie gut ausgerichtet ist (z. B. Ost/West).
+   Ohne Ziegelzählung: Dachflächen aus der Google Solar API.
+2. **Belegung:** Module 113,5 × 180 cm, 2 cm Abstand durch die K2-Klemmen, 30 cm Randabstand.
+   Hochkant und quer werden verglichen, die Variante mit mehr Modulen gewinnt. Walmdach: obere Reihen
+   werden schmaler (Trapez). Hindernisse (Gauben, Fenster) ziehen je Stufe ~8 % der Module ab.
    Flächen mit Ertragsfaktor < 0,7 (z. B. Nordseite) werden nicht belegt.
-3. **Ertrag:** kWp × 950 kWh/kWp × Ausrichtungsfaktor (Tabelle Neigung × Himmelsrichtung).
-4. **Wirtschaftlichkeit:** Eigenverbrauch ~30 % (mit Speicher ~65 %) des Verbrauchs, Rest Einspeisung.
+3. **K2-Stückliste (vorläufig):** je Modulreihe 2 Schienen, Dachhaken alle 1,2 m, Mittel- und Endklemmen.
+   Statik (Schnee-/Windlast, Sparrenabstand) prüft die Fachplanung.
+4. **Ertrag:** kWp × 950 kWh/kWp × Ausrichtungsfaktor (Tabelle Neigung × Himmelsrichtung).
+5. **Wirtschaftlichkeit:** Eigenverbrauch ~30 % (mit Speicher ~65 %) des Verbrauchs, Rest Einspeisung.
    Preise in `.env` anpassbar.
 
 Das ist bewusst eine **Schätzung** für die Erstberatung, keine Anlagenplanung.
@@ -116,12 +129,13 @@ pv-dachcheck/
 ├── server/
 │   ├── index.js          HTTP-Server, API-Routen, Eingabeprüfung
 │   ├── config.js         alle Einstellungen aus .env
-│   ├── pv-calculator.js  Rechenkern
+│   ├── pv-calculator.js  Rechenkern (Ertrag, Wirtschaftlichkeit)
+│   ├── roof-layout.js    Modulbelegung + K2-Stückliste
 │   ├── lead-scoring.js   A/B/C-Bewertung
 │   ├── lead-store.js     Speicherung (JSON-Datei, data/leads.json)
 │   ├── mailer.js         Kunden- und Vertriebs-E-Mail
 │   ├── google-solar.js   Google Solar API
-│   ├── roof-ai.js        KI-Fotoanalyse (Claude)
+│   ├── roof-ai.js        KI-Fotoanalyse (Neigung, Ziegel zählen)
 │   └── rate-limit.js     Schutz vor Missbrauch
 ├── public/
 │   ├── index.html / app.js / styles.css   die App
@@ -132,7 +146,7 @@ pv-dachcheck/
 ## Datenschutz & Recht – vor dem Livegang klären
 
 * Datenschutzerklärung ergänzen: Google Maps/Places/Solar, Anthropic (KI-Fotoanalyse), E-Mail-Versand,
-  Speicherdauer der Leads. Einwilligungstext steht in `public/index.html` und wird mit jedem Lead gespeichert.
+  Speicherdauer der Leads und der Hausfotos (liegen in `data/photos/`). Einwilligungstext steht in `public/index.html` und wird mit jedem Lead gespeichert.
 * Google Maps lädt erst im Adress-Schritt – ggf. trotzdem in das Cookie-Banner aufnehmen.
 * AV-Verträge mit Hosting, SMTP-Anbieter und Anthropic abschließen.
 * Optional Double-Opt-In für die E-Mail, falls später Newsletter verschickt werden sollen.
